@@ -13,7 +13,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from data import MAX_FLOAT, MAX_PRICE, MIN_PRICE, Quote, filtered_by_category
+from data import MAX_FLOAT, MAX_PRICE, MIN_PRICE, Quote, filtered_by_category, tv_num
 
 ROOT = Path(__file__).parent
 BIOTECH_DIR = ROOT / "Biotechnology"
@@ -41,16 +41,73 @@ def quotes_to_df(rows: list[Quote]) -> pd.DataFrame:
     return pd.DataFrame(
         [
             {
-                "Ticker":      q.ticker,
-                "Price":       q.price,
-                "Float (M)":   round(q.float_shares / 1_000_000, 2) if q.float_shares else None,
-                "Mkt Cap (M)": round(q.market_cap / 1_000_000, 1) if q.market_cap else None,
-                "Industry":    q.industry or "",
-                "Yahoo":       f"https://finance.yahoo.com/quote/{q.ticker}",
+                "Ticker":  q.ticker,
+                "Close":   q.close,
+                "Float":   q.float_shares,
+                "Mkt Cap": q.market_cap,
             }
             for q in rows
         ]
     )
+
+
+def _price_color(v: float) -> str:
+    if pd.isna(v):
+        return ""
+    if v < 5:
+        return "color:#22c55e; font-weight:600;"   # green: cheap
+    if v < 10:
+        return "color:#eab308; font-weight:600;"   # yellow: mid
+    return "color:#f97316; font-weight:600;"       # orange: upper end
+
+
+def _float_bg(v: float) -> str:
+    """Lower float -> brighter green. Linear in 0..MAX_FLOAT."""
+    if pd.isna(v):
+        return ""
+    norm = max(0.0, min(1.0, float(v) / MAX_FLOAT))
+    alpha = 0.65 - norm * 0.55           # 0.65 (low float) -> 0.10 (near cap)
+    return (
+        f"background-color: rgba(34, 197, 94, {alpha:.2f}); "
+        f"color:#0b1220; font-weight:600;"
+    )
+
+
+def style_table(df: pd.DataFrame):
+    if df.empty:
+        return df
+    s = df.style.format(
+        {
+            "Close":   lambda v: f"${v:.2f}" if pd.notna(v) else "—",
+            "Float":   tv_num,
+            "Mkt Cap": tv_num,
+        }
+    )
+    s = s.map(_float_bg, subset=["Float"])
+    s = s.map(_price_color, subset=["Close"])
+    s = s.set_properties(subset=["Ticker"], **{"font-weight": "700", "color": "#e5e7eb"})
+    s = s.set_properties(**{"text-align": "right"})
+    s = s.set_properties(subset=["Ticker"], **{"text-align": "left"})
+    s = s.set_table_styles(
+        [
+            {"selector": "th",
+             "props": "background-color:#111827; color:#e5e7eb; "
+                      "font-weight:600; text-align:right; padding:10px 14px;"},
+            {"selector": "th.col_heading.level0:nth-child(2)",
+             "props": "text-align:left;"},
+            {"selector": "td", "props": "padding:8px 14px; font-size:0.95rem;"},
+            {"selector": "tbody tr:nth-child(odd)",
+             "props": "background-color:rgba(255,255,255,0.025);"},
+            {"selector": "tbody tr:hover",
+             "props": "background-color:rgba(59,130,246,0.10);"},
+            {"selector": "",
+             "props": "border-collapse:separate; border-spacing:0; "
+                      "border-radius:10px; overflow:hidden; "
+                      "border:1px solid #1f2937;"},
+        ]
+    )
+    s = s.hide(axis="index")
+    return s
 
 
 def render_branch(folder: str, rows: list[Quote]) -> None:
@@ -83,17 +140,7 @@ def render_branch(folder: str, rows: list[Quote]) -> None:
         return
 
     df = quotes_to_df(rows)
-    st.dataframe(
-        df,
-        hide_index=True,
-        use_container_width=True,
-        column_config={
-            "Price":       st.column_config.NumberColumn(format="$%.2f"),
-            "Float (M)":   st.column_config.NumberColumn(format="%.2f"),
-            "Mkt Cap (M)": st.column_config.NumberColumn(format="%.1f"),
-            "Yahoo":       st.column_config.LinkColumn(display_text="open ↗"),
-        },
-    )
+    st.markdown(style_table(df).to_html(), unsafe_allow_html=True)
 
 
 def main() -> None:
