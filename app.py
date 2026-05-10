@@ -14,6 +14,7 @@ import pandas as pd
 import streamlit as st
 
 from data import MAX_FLOAT, MAX_PRICE, MIN_PRICE, Quote, filtered_by_category, tv_num
+from universe import INFO
 
 ROOT = Path(__file__).parent
 BIOTECH_DIR = ROOT / "Biotechnology"
@@ -38,17 +39,23 @@ def load_description(folder: str) -> str:
 
 
 def quotes_to_df(rows: list[Quote]) -> pd.DataFrame:
-    return pd.DataFrame(
-        [
+    out = []
+    for q in rows:
+        meta = INFO.get(q.ticker)
+        if meta is not None:
+            company = f"{meta.name} — {meta.blurb}"
+        else:
+            company = q.industry or ""
+        out.append(
             {
-                "Ticker":  q.ticker,
-                "Close":   q.close,
-                "Float":   q.float_shares,
-                "Mkt Cap": q.market_cap,
+                "Ticker":      q.ticker,
+                "Close":       q.close,
+                "Float":       q.float_shares,
+                "Mkt Cap":     q.market_cap,
+                "Description": company,
             }
-            for q in rows
-        ]
-    )
+        )
+    return pd.DataFrame(out)
 
 
 def _price_color(v: float) -> str:
@@ -88,14 +95,27 @@ def style_table(df: pd.DataFrame):
     s = s.set_properties(subset=["Ticker"], **{"font-weight": "700", "color": "#e5e7eb"})
     s = s.set_properties(**{"text-align": "right"})
     s = s.set_properties(subset=["Ticker"], **{"text-align": "left"})
+    s = s.set_properties(
+        subset=["Description"],
+        **{
+            "text-align": "left",
+            "color": "#9ca3af",
+            "font-size": "0.86rem",
+            "max-width": "440px",
+            "white-space": "normal",
+            "line-height": "1.35",
+        },
+    )
     s = s.set_table_styles(
         [
             {"selector": "th",
              "props": "background-color:#111827; color:#e5e7eb; "
-                      "font-weight:600; text-align:right; padding:10px 14px;"},
-            {"selector": "th.col_heading.level0:nth-child(2)",
+                      "font-weight:600; text-align:right; padding:10px 14px; "
+                      "border-bottom:1px solid #1f2937;"},
+            {"selector": "th.col_heading.level0:nth-child(1), "
+                         "th.col_heading.level0:nth-child(5)",
              "props": "text-align:left;"},
-            {"selector": "td", "props": "padding:8px 14px; font-size:0.95rem;"},
+            {"selector": "td", "props": "padding:9px 14px; font-size:0.95rem; vertical-align:top;"},
             {"selector": "tbody tr:nth-child(odd)",
              "props": "background-color:rgba(255,255,255,0.025);"},
             {"selector": "tbody tr:hover",
@@ -103,7 +123,7 @@ def style_table(df: pd.DataFrame):
             {"selector": "",
              "props": "border-collapse:separate; border-spacing:0; "
                       "border-radius:10px; overflow:hidden; "
-                      "border:1px solid #1f2937;"},
+                      "border:1px solid #1f2937; width:100%;"},
         ]
     )
     s = s.hide(axis="index")

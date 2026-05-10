@@ -85,7 +85,7 @@ def filtered_by_category() -> dict[str, list[Quote]]:
     """Return surviving quotes grouped by Biotechnology folder."""
     quotes = fetch_quotes(tuple(sorted(all_tickers())))
     result: dict[str, list[Quote]] = {}
-    for folder, tickers in UNIVERSE.items():
+    for folder, tickers in UNIVERSE().items():
         rows = [quotes[t] for t in tickers if t in quotes and quotes[t].passes_filter()]
         rows.sort(key=lambda q: (q.float_shares or 0))
         result[folder] = rows
